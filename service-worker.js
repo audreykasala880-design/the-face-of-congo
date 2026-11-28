@@ -1,4 +1,4 @@
-const cacheName = 'face-of-congo-shell-v3';
+const cacheName = 'face-of-congo-shell-v4';
 const shellFiles = [
   '/',
   '/admin',

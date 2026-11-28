@@ -36,6 +36,9 @@ const databaseOptions = {
   waitForConnections: true,
   connectionLimit: 10,
   queueLimit: 0,
+  connectTimeout: 10000,
+  enableKeepAlive: true,
+  keepAliveInitialDelay: 10000,
   dateStrings: true,
   timezone: 'Z',
   ...(process.env.MYSQL_SSL_CA_BASE64
@@ -147,7 +150,7 @@ app.use(session({
 
 const upload = multer({
   storage: multer.memoryStorage(),
-  limits: { fileSize: 2 * 1024 * 1024, files: 3, fields: 24, fieldSize: 10 * 1024 },
+  limits: { fileSize: 5 * 1024 * 1024, files: 3, fields: 24, fieldSize: 10 * 1024 },
 });
 const parsePhotos = upload.fields([
   { name: 'photo_portrait', maxCount: 1 },
@@ -162,6 +165,14 @@ const loginLimiter = rateLimit({
   message: { error: 'Trop de tentatives. Réessayez dans quelques minutes.' },
 });
 
+const applicationLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 20,
+  standardHeaders: 'draft-8',
+  legacyHeaders: false,
+  message: { error: 'Trop de soumissions reçues depuis cette connexion. Veuillez patienter quelques minutes.' },
+});
+
 app.get('/', (request, response) => response.sendFile(join(directory, 'index.html')));
 app.get('/admin', (request, response) => {
   response.set('Cache-Control', 'no-store, no-cache, must-revalidate');
@@ -171,16 +182,34 @@ app.get('/admin.html', (request, response) => {
   response.set('Cache-Control', 'no-store, no-cache, must-revalidate');
   response.sendFile(join(directory, 'admin.html'));
 });
-app.get('/style.css', (request, response) => response.sendFile(join(directory, 'style.css')));
-app.get('/app.js', (request, response) => response.sendFile(join(directory, 'app.js')));
+app.get('/style.css', (request, response) => {
+  response.set('Cache-Control', 'public, max-age=86400, stale-while-revalidate=3600');
+  response.sendFile(join(directory, 'style.css'));
+});
+app.get('/app.js', (request, response) => {
+  response.set('Cache-Control', 'no-cache, must-revalidate');
+  response.sendFile(join(directory, 'app.js'));
+});
 app.get('/admin.js', (request, response) => {
   response.set('Cache-Control', 'no-store, no-cache, must-revalidate');
   response.sendFile(join(directory, 'admin.js'));
 });
-app.get('/pwa.js', (request, response) => response.sendFile(join(directory, 'pwa.js')));
-app.get('/logo.svg', (request, response) => response.sendFile(join(directory, 'logo.svg')));
-app.get('/manifest.webmanifest', (request, response) => response.sendFile(join(directory, 'manifest.webmanifest')));
-app.get('/icons/app-icon.svg', (request, response) => response.sendFile(join(directory, 'icons', 'app-icon.svg')));
+app.get('/pwa.js', (request, response) => {
+  response.set('Cache-Control', 'public, max-age=86400, stale-while-revalidate=3600');
+  response.sendFile(join(directory, 'pwa.js'));
+});
+app.get('/logo.svg', (request, response) => {
+  response.set('Cache-Control', 'public, max-age=86400, stale-while-revalidate=3600');
+  response.sendFile(join(directory, 'logo.svg'));
+});
+app.get('/manifest.webmanifest', (request, response) => {
+  response.set('Cache-Control', 'public, max-age=86400, stale-while-revalidate=3600');
+  response.sendFile(join(directory, 'manifest.webmanifest'));
+});
+app.get('/icons/app-icon.svg', (request, response) => {
+  response.set('Cache-Control', 'public, max-age=86400, stale-while-revalidate=3600');
+  response.sendFile(join(directory, 'icons', 'app-icon.svg'));
+});
 app.get('/service-worker.js', (request, response) => {
   response.set('Cache-Control', 'no-store, no-cache, must-revalidate');
   response.set('Service-Worker-Allowed', '/');
@@ -512,7 +541,7 @@ app.get('/api/admin/applications/:id/photos/:type', requireAdmin, async (request
   }
 });
 
-app.post('/api/applications', requireCsrf, parsePhotos, async (request, response, next) => {
+app.post('/api/applications', applicationLimiter, requireCsrf, parsePhotos, async (request, response, next) => {
   let uploadedAssets;
   try {
     const { application, photos } = await normalizeApplication(request.body, request.files ?? {});
@@ -582,7 +611,7 @@ app.use((error, request, response, next) => {
   }
   if (error instanceof multer.MulterError) {
     const message = error.code === 'LIMIT_FILE_SIZE'
-      ? 'Chaque photo doit peser au maximum 2 Mo.'
+      ? 'Chaque photo doit peser au maximum 5 Mo.'
       : 'Les fichiers envoyés sont invalides.';
     return response.status(400).json({ error: message });
   }

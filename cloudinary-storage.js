@@ -13,16 +13,41 @@ export class CloudinaryUnavailableError extends Error {
 
 function uploadBuffer(client, buffer, slot) {
   return new Promise((resolve, reject) => {
-    const stream = client.uploader.upload_stream({
-      resource_type: 'image',
-      type: 'authenticated',
-      asset_folder: 'the-face-of-congo/applications',
-      public_id: `application-${randomUUID()}-${slot}`,
-      overwrite: false,
-      unique_filename: false,
-      headers: 'X-Robots-Tag: noindex',
-    }, (error, result) => error ? reject(error) : resolve(result));
-    stream.end(buffer);
+    let finished = false;
+    const timeoutMs = 30000;
+    const timer = setTimeout(() => {
+      if (!finished) {
+        finished = true;
+        reject(new Error(`Délai d'envoi dépassé pour la photo ${slot}.`));
+      }
+    }, timeoutMs);
+
+    const done = (error, result) => {
+      if (finished) return;
+      finished = true;
+      clearTimeout(timer);
+      if (error) reject(error);
+      else resolve(result);
+    };
+
+    try {
+      const stream = client.uploader.upload_stream({
+        resource_type: 'image',
+        type: 'authenticated',
+        asset_folder: 'the-face-of-congo/applications',
+        public_id: `application-${randomUUID()}-${slot}`,
+        overwrite: false,
+        unique_filename: false,
+        headers: 'X-Robots-Tag: noindex',
+      }, done);
+
+      if (typeof stream?.on === 'function') {
+        stream.on('error', done);
+      }
+      stream.end(buffer);
+    } catch (err) {
+      done(err);
+    }
   });
 }
 

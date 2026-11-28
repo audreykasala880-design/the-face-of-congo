@@ -2,7 +2,7 @@ import { fileTypeFromBuffer } from 'file-type';
 
 const allowedModelTypes = new Set(['Mode', 'Beaute', 'Commercial', 'Artistique']);
 const allowedImageTypes = new Set(['image/jpeg', 'image/png', 'image/webp']);
-const maxImageSize = 2 * 1024 * 1024;
+const maxImageSize = 5 * 1024 * 1024;
 
 export class ValidationError extends Error {
   constructor(message) {
@@ -40,7 +40,7 @@ async function validateImage(file, required, label) {
     return null;
   }
   if (!Buffer.isBuffer(file.buffer) || file.buffer.length === 0 || file.buffer.length > maxImageSize) {
-    throw new ValidationError(`La photo ${label} doit peser au maximum 2 Mo.`);
+    throw new ValidationError(`La photo ${label} doit peser au maximum 5 Mo.`);
   }
 
   const detected = await fileTypeFromBuffer(file.buffer);
