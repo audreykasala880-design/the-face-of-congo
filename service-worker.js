@@ -1,4 +1,4 @@
-const cacheName = 'face-of-congo-shell-v4';
+const cacheName = 'face-of-congo-shell-v5';
 const shellFiles = [
   '/',
   '/admin',
@@ -6,8 +6,7 @@ const shellFiles = [
   '/app.js',
   '/admin.js',
   '/pwa.js',
-  '/logo.svg',
-  '/icons/app-icon.svg',
+  '/icons/IMG-20261203-WA0009.jpg',
   '/manifest.webmanifest',
 ];
 

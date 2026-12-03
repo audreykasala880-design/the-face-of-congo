@@ -42,9 +42,11 @@ header p {
 
 .brand-logo {
     display: block;
-    width: 76px;
-    height: 76px;
+    width: 84px;
+    height: 84px;
     margin: 0 auto 12px;
+    object-fit: cover;
+    border-radius: 10px;
 }
 
 .brand-eyebrow {
@@ -224,6 +226,8 @@ textarea {
     width: 58px;
     height: 58px;
     margin: 0 14px 8px 0;
+    object-fit: cover;
+    border-radius: 8px;
 }
 
 .admin-actions {
@@ -409,6 +413,23 @@ textarea {
 
 .application-details dd a {
     margin-right: 12px;
+}
+
+.pdf-btn {
+    display: inline-block;
+    margin-top: 8px;
+    padding: 5px 10px;
+    border: 1px solid #846b1d;
+    border-radius: 4px;
+    color: #5f4b0d !important;
+    background: #fdfaf0;
+    font-size: 0.8rem;
+    font-weight: 600;
+    text-decoration: none;
+}
+
+.pdf-btn:hover {
+    background: #f5ebd0;
 }
 
 .status-form {

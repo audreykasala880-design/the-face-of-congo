@@ -11,6 +11,7 @@ import multer from 'multer';
 import mysql from 'mysql2/promise';
 import nodemailer from 'nodemailer';
 import { cloudinaryStorage, CloudinaryUnavailableError } from './cloudinary-storage.js';
+import { buildCandidatePdfBuffer, defaultLogoPath } from './candidate-pdf.js';
 import {
   sendAcceptanceEmail,
   sendGeneralEmail,
@@ -198,9 +199,13 @@ app.get('/pwa.js', (request, response) => {
   response.set('Cache-Control', 'public, max-age=86400, stale-while-revalidate=3600');
   response.sendFile(join(directory, 'pwa.js'));
 });
+app.get('/icons/IMG-20261203-WA0009.jpg', (request, response) => {
+  response.set('Cache-Control', 'public, max-age=86400, stale-while-revalidate=3600');
+  response.sendFile(join(directory, 'icons', 'IMG-20261203-WA0009.jpg'));
+});
 app.get('/logo.svg', (request, response) => {
   response.set('Cache-Control', 'public, max-age=86400, stale-while-revalidate=3600');
-  response.sendFile(join(directory, 'logo.svg'));
+  response.sendFile(join(directory, 'icons', 'IMG-20261203-WA0009.jpg'));
 });
 app.get('/manifest.webmanifest', (request, response) => {
   response.set('Cache-Control', 'public, max-age=86400, stale-while-revalidate=3600');
@@ -208,7 +213,7 @@ app.get('/manifest.webmanifest', (request, response) => {
 });
 app.get('/icons/app-icon.svg', (request, response) => {
   response.set('Cache-Control', 'public, max-age=86400, stale-while-revalidate=3600');
-  response.sendFile(join(directory, 'icons', 'app-icon.svg'));
+  response.sendFile(join(directory, 'icons', 'IMG-20261203-WA0009.jpg'));
 });
 app.get('/service-worker.js', (request, response) => {
   response.set('Cache-Control', 'no-store, no-cache, must-revalidate');
@@ -536,6 +541,101 @@ app.get('/api/admin/applications/:id/photos/:type', requireAdmin, async (request
       'X-Content-Type-Options': 'nosniff',
     });
     response.end(rows[0].legacy_image);
+  } catch (error) {
+    next(error);
+  }
+});
+
+async function loadPhotoBufferForPdf(publicId, format, legacyImage) {
+  if (publicId) {
+    const targetFormat = format === 'webp' ? 'jpg' : (format || 'jpg');
+    const signedUrl = cloudinaryStorage.privateDownloadUrl(publicId, targetFormat);
+    const imageResponse = await fetch(signedUrl);
+    if (!imageResponse.ok) {
+      throw new Error(`Erreur Cloudinary (${imageResponse.status})`);
+    }
+    return Buffer.from(await imageResponse.arrayBuffer());
+  }
+  if (legacyImage) {
+    return Buffer.isBuffer(legacyImage) ? legacyImage : Buffer.from(legacyImage);
+  }
+  return null;
+}
+
+app.get('/api/admin/applications/:id/pdf', requireAdmin, async (request, response, next) => {
+  const id = Number(request.params.id);
+  if (!Number.isSafeInteger(id) || id < 1) {
+    return response.status(404).json({ error: 'Candidature introuvable.' });
+  }
+
+  try {
+    const [rows] = await pool.execute(`
+      SELECT id, nom, postnom, prenom, sexe, telephone, nom_scene, date_naissance,
+             ville, email, taille, profession, experience, type_modele, motivation,
+             qualites, signature, date_soumission, statut, cree_le,
+             photo_portrait_public_id, photo_portrait_format, photo_portrait,
+             photo_pied_public_id, photo_pied_format, photo_pied,
+             photo_artistique_public_id, photo_artistique_format, photo_artistique
+      FROM candidatures
+      WHERE id = ?
+    `, [id]);
+
+    if (!rows.length) {
+      return response.status(404).json({ error: 'Candidature introuvable.' });
+    }
+
+    const application = rows[0];
+    const photoSlots = [
+      {
+        label: 'Photo portrait du visage',
+        publicId: application.photo_portrait_public_id,
+        format: application.photo_portrait_format,
+        legacy: application.photo_portrait,
+      },
+      {
+        label: 'Photo en pied',
+        publicId: application.photo_pied_public_id,
+        format: application.photo_pied_format,
+        legacy: application.photo_pied,
+      },
+      ...(application.photo_artistique_public_id || application.photo_artistique
+        ? [{
+            label: 'Photo artistique / professionnelle',
+            publicId: application.photo_artistique_public_id,
+            format: application.photo_artistique_format,
+            legacy: application.photo_artistique,
+          }]
+        : []),
+    ];
+
+    const resolvedPhotos = await Promise.all(photoSlots.map(async (slot) => {
+      try {
+        const buffer = await loadPhotoBufferForPdf(slot.publicId, slot.format, slot.legacy);
+        return { label: slot.label, buffer };
+      } catch (error) {
+        return { label: slot.label, buffer: null, error: `Impossible de charger la photo (${error.message}).` };
+      }
+    }));
+
+    const pdfBuffer = await buildCandidatePdfBuffer(application, resolvedPhotos, {
+      logoPath: defaultLogoPath(directory),
+    });
+
+    const rawSlug = `${application.prenom || ''}-${application.nom || ''}`
+      .toLowerCase()
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-+|-+$/g, '') || 'candidat';
+
+    response.set({
+      'Content-Type': 'application/pdf',
+      'Content-Length': pdfBuffer.length,
+      'Content-Disposition': `attachment; filename="candidature-${id}-${rawSlug}.pdf"`,
+      'Cache-Control': 'private, no-store',
+      'X-Content-Type-Options': 'nosniff',
+    });
+    response.end(pdfBuffer);
   } catch (error) {
     next(error);
   }

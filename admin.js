@@ -91,7 +91,24 @@ function createApplicationRow(application) {
   appendDetail(list, 'Qualités', application.qualites);
   appendDetail(list, 'Signature', `${application.signature} · ${application.date_soumission}`);
   appendPhotoLinks(list, application);
-  candidateCell.append(details);
+
+  const pdfTerm = document.createElement('dt');
+  pdfTerm.textContent = 'Dossier PDF';
+  const pdfDesc = document.createElement('dd');
+  const pdfDetailLink = document.createElement('a');
+  pdfDetailLink.href = `/api/admin/applications/${encodeURIComponent(application.id)}/pdf`;
+  pdfDetailLink.textContent = 'Télécharger le formulaire complet (PDF)';
+  pdfDetailLink.setAttribute('download', '');
+  pdfDesc.append(pdfDetailLink);
+  list.append(pdfTerm, pdfDesc);
+
+  const pdfAction = document.createElement('a');
+  pdfAction.className = 'pdf-btn';
+  pdfAction.href = `/api/admin/applications/${encodeURIComponent(application.id)}/pdf`;
+  pdfAction.textContent = 'Télécharger PDF';
+  pdfAction.setAttribute('download', '');
+
+  candidateCell.append(details, pdfAction);
 
   const contactCell = document.createElement('td');
   const email = document.createElement('a');
@@ -209,7 +226,7 @@ async function loadApplications({ notifyNew = false } = {}) {
     setMessage(dashboardMessage, text, 'success');
     document.title = `(${count}) Nouvelle candidature - The Face of Congo`;
     if ('Notification' in window && Notification.permission === 'granted') {
-      new Notification('Nouvelle candidature', { body: text, icon: '/icons/app-icon.svg' });
+      new Notification('Nouvelle candidature', { body: text, icon: '/icons/IMG-20261203-WA0009.jpg' });
     }
   }
 }
